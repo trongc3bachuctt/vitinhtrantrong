@@ -1,0 +1,6 @@
+{
+  "name": "Vi Tính Trần Trọng",
+  "description": "Chuyên sửa chữa, mua bán máy tính, laptop, máy in, lắp đặt camera an ninh, điện năng lượng mặt trời và định vị xe máy uy tín, bảo hành rõ ràng.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,394 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Bootstrapped owner emails (must also be email_verified == true) or explicit admins collection record
+    function isOwner() {
+      return isVerified() && (
+        request.auth.token.email in ['vitinhtrantrong@gmail.com', 'trongc3bachuctt@gmail.com'] ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isAdmin() {
+      return isOwner();
+    }
+
+    // Check granular permission from staffUsers/{email} (owner always allowed without extra read)
+    function hasPerm(perm) {
+      return isOwner() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/staffUsers/$(request.auth.token.email)) &&
+        get(/databases/$(database)/documents/staffUsers/$(request.auth.token.email)).data.active == true &&
+        perm in get(/databases/$(database)/documents/staffUsers/$(request.auth.token.email)).data.permissions
+      );
+    }
+
+    function isValidEmailId(email) {
+      return email is string && email.size() >= 5 && email.size() <= 120
+        && email.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function isValidStr(data, field, minLen, maxLen) {
+      return data[field] is string && data[field].size() >= minLen && data[field].size() <= maxLen;
+    }
+
+    function isOptStr(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // --- Validation Blueprints ---
+    function isValidCatalogItem(data) {
+      return data.keys().hasAll([
+          'title', 'category', 'categoryLabel', 'subTag',
+          'itemType', 'modes', 'duration', 'warranty',
+          'image', 'imageAlt', 'spec', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'category', 'categoryLabel', 'subTag',
+          'itemType', 'modes', 'price', 'priceDisplay',
+          'duration', 'warranty', 'image', 'imageAlt',
+          'spec', 'featured', 'updatedAt'
+        ])
+        && isValidStr(data, 'title', 2, 160)
+        && data.category in ['pc', 'laptop', 'printer', 'camera', 'solar', 'gps']
+        && isValidStr(data, 'categoryLabel', 2, 60)
+        && isValidStr(data, 'subTag', 1, 60)
+        && data.itemType in ['service', 'product']
+        && data.modes is list && data.modes.size() >= 1 && data.modes.size() <= 2
+        && data.modes.hasOnly(['store', 'onsite'])
+        && (!('price' in data) || data.price == null || (data.price is number && data.price >= 0 && data.price <= 1000000000))
+        && isOptStr(data, 'priceDisplay', 60)
+        && isValidStr(data, 'duration', 1, 60)
+        && isValidStr(data, 'warranty', 1, 60)
+        && isValidStr(data, 'image', 1, 500)
+        && isValidStr(data, 'imageAlt', 1, 200)
+        && isValidStr(data, 'spec', 1, 500)
+        && (!('featured' in data) || data.featured is bool)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll([
+          'name', 'tagline', 'hotlineDisplay', 'address',
+          'facebookLabel', 'hoursWeekday', 'hoursSunday',
+          'heroTitle', 'heroSubtitle', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'tagline', 'hotlineDisplay', 'address',
+          'email', 'facebookLabel', 'facebookHref', 'googleMapsHref',
+          'hoursWeekday', 'hoursSunday', 'heroKicker',
+          'heroTitle', 'heroSubtitle', 'announcement', 'updatedAt'
+        ])
+        && isValidStr(data, 'name', 2, 100)
+        && isValidStr(data, 'tagline', 1, 100)
+        && isValidStr(data, 'hotlineDisplay', 6, 30)
+        && isValidStr(data, 'address', 4, 240)
+        && isOptStr(data, 'email', 120)
+        && isValidStr(data, 'facebookLabel', 1, 100)
+        && isOptStr(data, 'facebookHref', 400)
+        && isOptStr(data, 'googleMapsHref', 500)
+        && isValidStr(data, 'hoursWeekday', 1, 100)
+        && isValidStr(data, 'hoursSunday', 1, 100)
+        && isOptStr(data, 'heroKicker', 120)
+        && isValidStr(data, 'heroTitle', 2, 160)
+        && isValidStr(data, 'heroSubtitle', 2, 300)
+        && isOptStr(data, 'announcement', 240)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidRepairJob(data) {
+      return data.keys().hasAll([
+          'code', 'customerName', 'phone', 'device', 'category',
+          'issue', 'status', 'statusLabel', 'receivedDate',
+          'warrantyUntil', 'note', 'priceEstimate', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'customerName', 'phone', 'device', 'category',
+          'issue', 'status', 'statusLabel', 'receivedDate',
+          'appointmentSlot', 'warrantyUntil', 'technician',
+          'note', 'priceEstimate', 'priceAmount', 'updatedAt'
+        ])
+        && isValidStr(data, 'code', 2, 40)
+        && data.code.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidStr(data, 'customerName', 2, 120)
+        && isValidStr(data, 'phone', 8, 20)
+        && isValidStr(data, 'device', 2, 160)
+        && isValidStr(data, 'category', 1, 60)
+        && isValidStr(data, 'issue', 0, 600)
+        && data.status in ['received', 'diagnosing', 'repairing', 'completed', 'cancelled']
+        && isValidStr(data, 'statusLabel', 1, 60)
+        && isValidStr(data, 'receivedDate', 1, 30)
+        && isOptStr(data, 'appointmentSlot', 60)
+        && isValidStr(data, 'warrantyUntil', 1, 60)
+        && isOptStr(data, 'technician', 100)
+        && isValidStr(data, 'note', 0, 600)
+        && isValidStr(data, 'priceEstimate', 0, 60)
+        && (!('priceAmount' in data) || (data.priceAmount is number && data.priceAmount >= 0 && data.priceAmount <= 1000000000))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+          'type', 'category', 'title', 'amount', 'date',
+          'paymentMethod', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'type', 'category', 'title', 'amount', 'date',
+          'paymentMethod', 'linkedJobCode', 'note',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.type in ['income', 'expense']
+        && isValidStr(data, 'category', 1, 80)
+        && isValidStr(data, 'title', 2, 180)
+        && data.amount is number && data.amount > 0 && data.amount <= 1000000000
+        && isValidStr(data, 'date', 10, 10)
+        && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.paymentMethod in ['cash', 'transfer']
+        && isOptStr(data, 'linkedJobCode', 40)
+        && isOptStr(data, 'note', 400)
+        && isValidStr(data, 'createdBy', 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidBlogPost(data) {
+      return data.keys().hasAll([
+          'title', 'excerpt', 'content', 'categoryLabel',
+          'publishedDate', 'readTime', 'image', 'imageAlt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'excerpt', 'content', 'categoryLabel',
+          'publishedDate', 'readTime', 'image', 'imageAlt',
+          'featured', 'updatedAt'
+        ])
+        && isValidStr(data, 'title', 4, 180)
+        && isValidStr(data, 'excerpt', 4, 400)
+        && data.content is list && data.content.size() >= 1 && data.content.size() <= 20
+        && data.content[0] is string && data.content[0].size() <= 2000
+        && isValidStr(data, 'categoryLabel', 1, 60)
+        && isValidStr(data, 'publishedDate', 1, 20)
+        && isValidStr(data, 'readTime', 1, 30)
+        && isValidStr(data, 'image', 1, 500)
+        && isValidStr(data, 'imageAlt', 1, 200)
+        && (!('featured' in data) || data.featured is bool)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidCatalogTag(data) {
+      return data.keys().hasAll(['label', 'updatedAt'])
+        && data.keys().hasOnly(['label', 'category', 'updatedAt'])
+        && isValidStr(data, 'label', 1, 60)
+        && isOptStr(data, 'category', 30)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidStaffUser(data) {
+      return data.keys().hasAll(['email', 'displayName', 'roleLabel', 'permissions', 'active', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'roleLabel', 'permissions', 'active', 'note', 'updatedAt'])
+        && isValidEmailId(data.email)
+        && isValidStr(data, 'displayName', 2, 120)
+        && isValidStr(data, 'roleLabel', 1, 60)
+        && data.permissions is list && data.permissions.size() <= 10
+        && data.permissions.hasOnly(['overview', 'sales', 'catalog', 'content', 'jobs', 'finance', 'users'])
+        && data.active is bool
+        && isOptStr(data, 'note', 300)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll(['name', 'phone', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'phone', 'address', 'email', 'note', 'updatedAt'])
+        && isValidStr(data, 'name', 2, 120)
+        && isValidStr(data, 'phone', 0, 20)
+        && isOptStr(data, 'address', 240)
+        && isOptStr(data, 'email', 120)
+        && isOptStr(data, 'note', 400)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSalesOrder(data) {
+      return data.keys().hasAll([
+          'code', 'date', 'customerName', 'items', 'subtotal',
+          'discount', 'total', 'paymentMethod', 'paymentStatus',
+          'paidAmount', 'soldBy', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'date', 'customerId', 'customerName', 'customerPhone',
+          'customerAddress', 'items', 'subtotal', 'discount', 'total',
+          'paymentMethod', 'paymentStatus', 'paidAmount', 'note',
+          'soldBy', 'linkedTxId', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidStr(data, 'code', 2, 40)
+        && data.code.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidStr(data, 'date', 10, 10)
+        && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && isOptStr(data, 'customerId', 80)
+        && isValidStr(data, 'customerName', 1, 120)
+        && isOptStr(data, 'customerPhone', 20)
+        && isOptStr(data, 'customerAddress', 240)
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50
+        && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 10000000000
+        && data.discount is number && data.discount >= 0 && data.discount <= 10000000000
+        && data.total is number && data.total >= 0 && data.total <= 10000000000
+        && data.paymentMethod in ['cash', 'transfer']
+        && data.paymentStatus in ['paid', 'partial', 'unpaid']
+        && data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= 10000000000
+        && isOptStr(data, 'note', 400)
+        && isValidStr(data, 'soldBy', 1, 120)
+        && isOptStr(data, 'linkedTxId', 80)
+        && isValidStr(data, 'createdBy', 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    // --- Collection Rules ---
+
+    // Admins registry (read-only by self or admin, writes locked to console/admin)
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // Public catalog of products & services; catalog permission required for writes
+    match /catalogItems/{itemId} {
+      allow list: if true;
+      allow get: if isValidId(itemId);
+      allow create: if isValidId(itemId) && isValidCatalogItem(incoming()) && hasPerm('catalog');
+      allow update: if isValidId(itemId) && isValidCatalogItem(incoming()) && hasPerm('catalog')
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'categoryLabel', 'subTag', 'itemType', 'modes',
+          'price', 'priceDisplay', 'duration', 'warranty', 'image', 'imageAlt',
+          'spec', 'featured', 'updatedAt'
+        ]);
+      allow delete: if isValidId(itemId) && hasPerm('catalog');
+    }
+
+    // Custom catalog tags (subTag dropdown items); public read, catalog permission writes
+    match /catalogTags/{tagId} {
+      allow list: if true;
+      allow get: if isValidId(tagId);
+      allow create, update: if isValidId(tagId) && isValidCatalogTag(incoming()) && hasPerm('catalog');
+      allow delete: if isValidId(tagId) && hasPerm('catalog');
+    }
+
+    // Public storefront settings & editable text; content permission writes
+    match /siteSettings/{settingId} {
+      allow get: if settingId == 'main';
+      allow list: if false;
+      allow create, update: if settingId == 'main' && isValidSiteSettings(incoming()) && hasPerm('content');
+      allow delete: if false;
+    }
+
+    // Repair jobs (contains customer PII): public can submit new booking (forced status 'received'),
+    // staff with 'jobs' permission or Owner can read/list/update/delete.
+    match /repairJobs/{jobId} {
+      allow list: if hasPerm('jobs');
+      allow get: if isValidId(jobId) && hasPerm('jobs');
+      allow create: if isValidId(jobId) && isValidRepairJob(incoming())
+        && (hasPerm('jobs') || incoming().status == 'received');
+      allow update: if isValidId(jobId) && isValidRepairJob(incoming()) && hasPerm('jobs')
+        && incoming().code == existing().code
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'customerName', 'phone', 'device', 'category', 'issue',
+          'status', 'statusLabel', 'receivedDate', 'appointmentSlot',
+          'warrantyUntil', 'technician', 'note', 'priceEstimate',
+          'priceAmount', 'updatedAt'
+        ]);
+      allow delete: if isValidId(jobId) && hasPerm('jobs');
+    }
+
+    // Financial ledger (Thu / Chi): finance permission (or sales can create linked income)
+    match /transactions/{txId} {
+      allow list: if hasPerm('finance');
+      allow get: if isValidId(txId) && hasPerm('finance');
+      allow create: if isValidId(txId) && isValidTransaction(incoming()) && (hasPerm('finance') || hasPerm('sales'))
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(txId) && isValidTransaction(incoming()) && hasPerm('finance')
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'type', 'category', 'title', 'amount', 'date',
+          'paymentMethod', 'linkedJobCode', 'note', 'updatedAt'
+        ]);
+      allow delete: if isValidId(txId) && hasPerm('finance');
+    }
+
+    // Public SEO blog articles; content permission writes
+    match /blogPosts/{postId} {
+      allow list: if true;
+      allow get: if isValidId(postId);
+      allow create: if isValidId(postId) && isValidBlogPost(incoming()) && hasPerm('content');
+      allow update: if isValidId(postId) && isValidBlogPost(incoming()) && hasPerm('content')
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'excerpt', 'content', 'categoryLabel', 'publishedDate',
+          'readTime', 'image', 'imageAlt', 'featured', 'updatedAt'
+        ]);
+      allow delete: if isValidId(postId) && hasPerm('content');
+    }
+
+    // Staff users & RBAC permissions: docId is lowercased email.
+    // Any verified user can read their own profile to load sidebar permissions.
+    match /staffUsers/{email} {
+      allow get: if isValidEmailId(email) && isVerified() && (request.auth.token.email == email || hasPerm('users'));
+      allow list: if hasPerm('users');
+      allow create, update: if isValidEmailId(email) && isValidStaffUser(incoming()) && incoming().email == email && hasPerm('users');
+      allow delete: if isValidEmailId(email) && hasPerm('users');
+    }
+
+    // Customers directory (PII): sales or jobs permission required
+    match /customers/{customerId} {
+      allow list: if hasPerm('sales') || hasPerm('jobs');
+      allow get: if isValidId(customerId) && (hasPerm('sales') || hasPerm('jobs'));
+      allow create, update: if isValidId(customerId) && isValidCustomer(incoming()) && (hasPerm('sales') || hasPerm('jobs'));
+      allow delete: if isValidId(customerId) && (hasPerm('sales') || isOwner());
+    }
+
+    // Sales orders (Bán Hàng): sales permission (finance/overview can read for summaries)
+    match /salesOrders/{orderId} {
+      allow list: if hasPerm('sales') || hasPerm('finance') || hasPerm('overview');
+      allow get: if isValidId(orderId) && (hasPerm('sales') || hasPerm('finance'));
+      allow create: if isValidId(orderId) && isValidSalesOrder(incoming()) && hasPerm('sales')
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(orderId) && isValidSalesOrder(incoming()) && hasPerm('sales')
+        && incoming().code == existing().code
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(orderId) && (hasPerm('sales') || isOwner());
+    }
+
+    // Startup connection check doc (read-only allowed as false/missing without crashing)
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+  }
+}

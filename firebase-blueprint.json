@@ -1,0 +1,298 @@
+{
+  "entities": {
+    "CatalogItem": {
+      "title": "CatalogItem",
+      "description": "Sản phẩm hoặc dịch vụ sửa chữa hiển thị trên cửa hàng Vi Tính Trần Trọng.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "category": {
+          "type": "string",
+          "enum": ["pc", "laptop", "printer", "camera", "solar", "gps"]
+        },
+        "categoryLabel": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "subTag": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "itemType": { "type": "string", "enum": ["service", "product"] },
+        "modes": { "type": "array", "description": "store and/or onsite (max 2)" },
+        "price": { "type": ["number", "null"], "description": "Giá bán VND hoặc null nếu liên hệ" },
+        "priceDisplay": { "type": "string", "maxLength": 60 },
+        "duration": { "type": "string", "maxLength": 60 },
+        "warranty": { "type": "string", "maxLength": 60 },
+        "image": { "type": "string", "maxLength": 500 },
+        "imageAlt": { "type": "string", "maxLength": 200 },
+        "spec": { "type": "string", "maxLength": 500 },
+        "featured": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "category",
+        "categoryLabel",
+        "subTag",
+        "itemType",
+        "modes",
+        "duration",
+        "warranty",
+        "image",
+        "imageAlt",
+        "spec",
+        "updatedAt"
+      ]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Thông tin cửa hàng và nội dung chính có thể chỉnh sửa từ trang Quản Trị.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "tagline": { "type": "string", "maxLength": 100 },
+        "hotlineDisplay": { "type": "string", "minLength": 6, "maxLength": 30 },
+        "address": { "type": "string", "minLength": 4, "maxLength": 240 },
+        "email": { "type": "string", "maxLength": 120 },
+        "facebookLabel": { "type": "string", "maxLength": 100 },
+        "facebookHref": { "type": "string", "maxLength": 400 },
+        "googleMapsHref": { "type": "string", "maxLength": 500 },
+        "hoursWeekday": { "type": "string", "maxLength": 100 },
+        "hoursSunday": { "type": "string", "maxLength": 100 },
+        "heroKicker": { "type": "string", "maxLength": 120 },
+        "heroTitle": { "type": "string", "maxLength": 160 },
+        "heroSubtitle": { "type": "string", "maxLength": 300 },
+        "announcement": { "type": "string", "maxLength": 240 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name",
+        "tagline",
+        "hotlineDisplay",
+        "address",
+        "facebookLabel",
+        "hoursWeekday",
+        "hoursSunday",
+        "heroTitle",
+        "heroSubtitle",
+        "updatedAt"
+      ]
+    },
+    "RepairJob": {
+      "title": "RepairJob",
+      "description": "Phiếu nhận sửa chữa, lắp đặt và tiến độ công việc.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 40 },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "device": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 60 },
+        "issue": { "type": "string", "maxLength": 600 },
+        "status": {
+          "type": "string",
+          "enum": ["received", "diagnosing", "repairing", "completed", "cancelled"]
+        },
+        "statusLabel": { "type": "string", "maxLength": 60 },
+        "receivedDate": { "type": "string", "maxLength": 30 },
+        "appointmentSlot": { "type": "string", "maxLength": 60 },
+        "warrantyUntil": { "type": "string", "maxLength": 60 },
+        "technician": { "type": "string", "maxLength": 100 },
+        "note": { "type": "string", "maxLength": 600 },
+        "priceEstimate": { "type": "string", "maxLength": 60 },
+        "priceAmount": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "code",
+        "customerName",
+        "phone",
+        "device",
+        "category",
+        "issue",
+        "status",
+        "statusLabel",
+        "receivedDate",
+        "warrantyUntil",
+        "note",
+        "priceEstimate",
+        "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Ghi chép sổ thu - chi cửa hàng Vi Tính Trần Trọng.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["income", "expense"] },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "paymentMethod": { "type": "string", "enum": ["cash", "transfer"] },
+        "linkedJobCode": { "type": "string", "maxLength": 40 },
+        "note": { "type": "string", "maxLength": 400 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "type",
+        "category",
+        "title",
+        "amount",
+        "date",
+        "paymentMethod",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BlogPost": {
+      "title": "BlogPost",
+      "description": "Bài viết cẩm nang và dịch vụ SEO trên website.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 4, "maxLength": 180 },
+        "excerpt": { "type": "string", "minLength": 4, "maxLength": 400 },
+        "content": { "type": "array", "description": "Các đoạn văn bản bài viết (tối đa 20 đoạn)" },
+        "categoryLabel": { "type": "string", "maxLength": 60 },
+        "publishedDate": { "type": "string", "maxLength": 20 },
+        "readTime": { "type": "string", "maxLength": 30 },
+        "image": { "type": "string", "maxLength": 500 },
+        "imageAlt": { "type": "string", "maxLength": 200 },
+        "featured": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "excerpt",
+        "content",
+        "categoryLabel",
+        "publishedDate",
+        "readTime",
+        "image",
+        "imageAlt",
+        "updatedAt"
+      ]
+    },
+    "CatalogTag": {
+      "title": "CatalogTag",
+      "description": "Tiêu chí (tag) dùng chung cho sản phẩm và dịch vụ.",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "category": { "type": "string", "maxLength": 30 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["label", "updatedAt"]
+    },
+    "StaffUser": {
+      "title": "StaffUser",
+      "description": "Tài khoản nhân viên và danh sách quyền truy cập trang Quản Trị.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 120 },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "roleLabel": { "type": "string", "maxLength": 60 },
+        "permissions": {
+          "type": "array",
+          "description": "overview, sales, catalog, content, jobs, finance, users"
+        },
+        "active": { "type": "boolean" },
+        "note": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "roleLabel", "permissions", "active", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Thông tin khách hàng của Vi Tính Trần Trọng.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "address": { "type": "string", "maxLength": 240 },
+        "email": { "type": "string", "maxLength": 120 },
+        "note": { "type": "string", "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "phone", "updatedAt"]
+    },
+    "SalesOrder": {
+      "title": "SalesOrder",
+      "description": "Hóa đơn bán hàng liên kết danh mục sản phẩm và khách hàng.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 40 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "customerId": { "type": "string", "maxLength": 80 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerPhone": { "type": "string", "maxLength": 20 },
+        "customerAddress": { "type": "string", "maxLength": 240 },
+        "items": { "type": "array", "description": "Danh sách sản phẩm/dịch vụ đã bán" },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "total": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["cash", "transfer"] },
+        "paymentStatus": { "type": "string", "enum": ["paid", "partial", "unpaid"] },
+        "paidAmount": { "type": "number" },
+        "note": { "type": "string", "maxLength": 400 },
+        "soldBy": { "type": "string", "maxLength": 120 },
+        "linkedTxId": { "type": "string", "maxLength": 80 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "code",
+        "date",
+        "customerName",
+        "items",
+        "subtotal",
+        "discount",
+        "total",
+        "paymentMethod",
+        "paymentStatus",
+        "paidAmount",
+        "soldBy",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/catalogItems/{itemId}": {
+      "schema": { "$ref": "#/entities/CatalogItem" },
+      "description": "Danh sách sản phẩm và dịch vụ công khai."
+    },
+    "/catalogTags/{tagId}": {
+      "schema": { "$ref": "#/entities/CatalogTag" },
+      "description": "Danh sách tiêu chí (tag) tùy chỉnh cho sản phẩm và dịch vụ."
+    },
+    "/siteSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Nội dung & thông tin liên hệ chính của cửa hàng (settingId = 'main')."
+    },
+    "/repairJobs/{jobId}": {
+      "schema": { "$ref": "#/entities/RepairJob" },
+      "description": "Hồ sơ phiếu nhận sửa chữa chứa PII khách hàng (chỉ Quản trị viên / nhân viên có quyền jobs)."
+    },
+    "/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Sổ thu chi nội bộ (chỉ Quản trị viên / nhân viên có quyền finance)."
+    },
+    "/blogPosts/{postId}": {
+      "schema": { "$ref": "#/entities/BlogPost" },
+      "description": "Bài viết tin tức & SEO hiển thị công khai."
+    },
+    "/staffUsers/{email}": {
+      "schema": { "$ref": "#/entities/StaffUser" },
+      "description": "Danh sách nhân viên và phân quyền (docId là email viết thường)."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Danh sách khách hàng phục vụ bán hàng và CSKH."
+    },
+    "/salesOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/SalesOrder" },
+      "description": "Lịch sử hóa đơn bán hàng."
+    }
+  }
+}
